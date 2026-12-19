@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Campaign planner · MarketMind AI</title>
+  <link rel="stylesheet" href="/assets/styles.css">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%23664ae8'/%3E%3Cpath d='M6 22L12 10L16 19L22 8L26 22' stroke='white' fill='none' stroke-width='3'/%3E%3C/svg%3E">
+  <script src="/assets/app.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <button class="icon-button mobile" id="open-list" aria-label="Open requests" aria-controls="sidebar" data-icon="menu"></button>
+      <svg class="logo" viewBox="0 0 36 36" aria-hidden="true">
+        <rect width="36" height="36" rx="10" fill="#6849eb"/>
+        <path d="M7.5 24.5 14 11l4.6 10L25 8.7" stroke="white" stroke-width="3.6" stroke-linejoin="round" stroke-linecap="round" fill="none"/>
+        <path d="m23 19 4.4 6" stroke="#c9bfff" stroke-width="3.6" stroke-linecap="round"/>
+      </svg>
+      <span>MarketMind <b>AI</b></span>
+    </div>
+    <div class="bar-right">
+      <button class="icon-button desktop" id="toggle-list" aria-label="Toggle requests" aria-controls="sidebar" aria-expanded="true" data-icon="panel"></button>
+      <div class="crumb desktop">Workspace <span data-icon="right"></span> <strong>Campaign planner</strong></div>
+      <span id="connection"><i></i>Connecting</span>
+      <button id="help" aria-label="How it works"><span data-icon="help"></span><span class="desktop">How it works</span></button>
+    </div>
+  </header>
+  <div class="workspace">
+    <button id="shade" aria-label="Close requests" tabindex="-1"></button>
+    <aside id="sidebar" aria-label="Client requests">
+      <div class="filters">
+        <div class="line">
+          <h2>Requests <span class="count" id="count"></span></h2>
+          <button id="filter" aria-label="Filter by objective" aria-expanded="false" aria-controls="objectives" class="icon-button" data-icon="filter"></button>
+          <button id="close-list" class="icon-button mobile" aria-label="Close requests" data-icon="close"></button>
+        </div>
+        <label class="search"><span data-icon="search"></span><input id="search" type="search" placeholder="Search requests…" aria-label="Search by client, ID or question"></label>
+        <div id="objectives" hidden>
+          <label>Objective
+            <select id="objective">
+              <option value="">All objectives</option>
+              <option value="cost_per_outcome">Cost per outcome</option>
+              <option value="net_value">Net value</option>
+              <option value="max_confirmed_outcomes">Maximize confirmed outcomes</option>
+            </select>
+          </label>
+        </div>
+      </div>
+      <nav id="requests" aria-label="Choose a request"></nav>
+    </aside>
+    <main id="main" tabindex="-1">
+      <div class="container">
+        <div id="heading"></div>
+        <nav id="tabs" aria-label="Request views" hidden>
+          <button data-page="plan"><span data-icon="pie"></span>Plan</button>
+          <button data-page="request"><span data-icon="file"></span>Client request</button>
+          <button data-page="evidence"><span data-icon="database"></span>Evidence</button>
+          <button data-page="activity"><span data-icon="activity"></span>Agent activity</button>
+        </nav>
+        <div id="message" role="status" aria-live="polite"></div>
+        <section id="view" aria-label="Selected view"></section>
+      </div>
+    </main>
+  </div>
+  <dialog id="guide" aria-labelledby="guide-title">
+    <div class="line">
+      <h2 id="guide-title">How it works</h2>
+      <button class="icon-button" id="dismiss" aria-label="Close help" data-icon="close"></button>
+    </div>
+    <p>Choose a client request to see a draft at the original budget. To try a smaller amount, change the budget and run the plan again. No money is spent and the saved request stays the same.</p>
+    <ol>
+      <li><strong>Requirement Agent</strong> reads the question and identifies the client's rules. Optional local Qwen3 can double-check the wording.</li>
+      <li><strong>Decision Agent</strong> compares eligible ads using results reported by the request date and applies spending limits.</li>
+      <li><strong>Evaluator Agent</strong> checks the amounts and evidence. It can request one correction. Unresolved issues block the draft.</li>
+    </ol>
+    <p>Open <strong>Evidence</strong> to see why each ad was selected or skipped. Estimated results assume past performance continues. They are not guaranteed.</p>
+    <a href="/docs" target="_blank" rel="noopener">Open API documentation ↗</a>
+  </dialog>
+</body>
+</html>

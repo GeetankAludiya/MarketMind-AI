@@ -1,64 +1,31 @@
-# Python
+# Local Python environment and caches
+.venv/
 __pycache__/
 *.py[cod]
 *.egg-info/
-build/
-dist/
+.pytest_cache/
+.coverage
+htmlcov/
+.ruff_cache/
+.mypy_cache/
+.ipynb_checkpoints/
 
-# Virtual environment
-.venv/
-venv/
-
-# Environment variables
+# Local settings
 .env
 .env.*
-!.env.example
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
 
-# Dataset
-data/raw/
-data/processed/
-data/vector_store/
-
-# Databases
+# Generated database, private exports and logs
+/data/
 *.sqlite
 *.sqlite3
 *.db
 *.db-wal
 *.db-shm
-
-# AI models
-*.gguf
-*.pt
-*.pth
-*.onnx
-*.safetensors
-
-# Generated files
-logs/
-outputs/
 *.log
-
-# Jupyter
-.ipynb_checkpoints/
-
-# Testing
-.pytest_cache/
-.coverage
-htmlcov/
-
-# Development tools
-.ruff_cache/
-.mypy_cache/
-
-# Frontend
-node_modules/
-.next/
-.vite/
-
-# IDE
-.vscode/
-.idea/
-
-# Operating system
-.DS_Store
-Thumbs.db
+/outputs/
+/draft_*.json
+/MarketMind-*.json

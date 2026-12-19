@@ -1,0 +1,105 @@
+"""Local API. From MarketMind-AI run python -m uvicorn backend.api:app."""
+from decimal import Decimal
+from pathlib import Path as FilePath
+import sqlite3
+from threading import Lock
+from typing import Annotated, Literal
+
+from fastapi import FastAPI, HTTPException, Path
+from fastapi.middleware.trustedhost import TrustedHostMiddleware
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, ConfigDict, Field, StrictBool
+
+from . import market_tools, workflow
+
+
+app = FastAPI(
+    title="MarketMind AI",
+    description="Explore shortlisted requests and test a spending plan. No budget is saved or spent.",
+)
+app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost", "testserver"])
+frontend = FilePath(__file__).resolve().parents[1] / "frontend"
+app.mount("/assets", StaticFiles(directory=frontend), name="assets")
+model_lock = Lock()
+CaseId = Annotated[str, Path(pattern=r"^case_[0-9]{1,10}$", examples=["case_37"])]
+
+
+class Scenario(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    budget_usd: Decimal | None = Field(
+        default=None, gt=0, max_digits=12, decimal_places=2,
+        description="Temporary amount up to the client's budget. Omit to use the original amount.",
+        examples=[90],
+    )
+    use_qwen: StrictBool = Field(False, description="Ask local Qwen3 to check the requirement.")
+
+
+class Plan(BaseModel):
+    status: Literal["Draft", "Hold"]
+    case_id: str
+    budget_usd: float
+    allocated_usd: float
+    unallocated_usd: float
+    policy: str
+    allocations: list[dict]
+    notes: list[str]
+    review: list[str]
+    evidence: list[dict]
+    requirements: dict
+
+
+class Result(BaseModel):
+    case_id: str
+    budget_usd: float
+    verdict: Literal["PASS", "REVIEW", "FAIL"]
+    steps: list[str]
+    checks: list[dict]
+    model: dict
+    plan: Plan | None
+
+
+@app.exception_handler(sqlite3.Error)
+async def database_unavailable(request, error):
+    return JSONResponse(status_code=503, content={"detail": "Cannot read the MarketMind database."})
+
+
+@app.exception_handler(market_tools.UnknownRequest)
+async def unknown_case(request, error):
+    return JSONResponse(status_code=404, content={"detail": str(error)})
+
+
+@app.exception_handler(ValueError)
+async def invalid_scenario(request, error):
+    return JSONResponse(status_code=422, content={"detail": str(error)})
+
+
+@app.get("/", include_in_schema=False)
+def home():
+    return FileResponse(frontend / "index.html")
+
+
+@app.get("/api/requests")
+def list_requests(client: str | None = None) -> list[dict]:
+    """List supported requests, optionally filtered by exact client name, such as PUMA."""
+    return market_tools.list_requests(client)
+
+
+@app.get("/api/requests/{case_id}")
+def request_details(case_id: CaseId) -> dict:
+    """Read the question, original budget, deadline, goal and quality limits."""
+    return market_tools.get_request(case_id)
+
+
+@app.post("/api/requests/{case_id}/plan", response_model=Result)
+def create_plan(case_id: CaseId, scenario: Scenario) -> dict:
+    """Run all three agents. Send {} for the original budget. Only PASS releases a plan."""
+    if scenario.use_qwen and not model_lock.acquire(blocking=False):
+        raise HTTPException(429, "Local Qwen3 is busy. Try again shortly.")
+    try:
+        return workflow.run_workflow(
+            case_id, budget_usd=scenario.budget_usd, use_qwen=scenario.use_qwen
+        )
+    finally:
+        if scenario.use_qwen:
+            model_lock.release()

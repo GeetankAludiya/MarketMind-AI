@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>MarketMind · Table explorer</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f7f6;color:#172f30;font:15px/1.5 "Segoe UI",sans-serif}
+button,input{font:inherit;color:inherit}button{cursor:pointer;border:0;background:transparent;padding:0;text-align:left}
+aside{background:#102f2f;color:#f6fffb;padding:25px 15px;position:fixed;width:260px;height:100vh;overflow:auto}
+.logo{font-size:22px;font-weight:700;letter-spacing:-.6px;margin:0 9px 24px}.logo span{color:#bbf990}
+aside h3,.tag{font-size:11px;letter-spacing:1.5px;text-transform:uppercase;font-weight:700}
+aside h3{margin:23px 10px 6px;color:#94b6ae}aside button{display:flex;align-items:center;justify-content:space-between;width:100%;padding:9px 11px;margin:2px 0;font-size:14px;border-radius:7px}
+aside button:hover{background:#1a4340}aside button.active{background:#c5f7a8;color:#133b2d;font-weight:650}
+aside small{font-variant-numeric:tabular-nums;opacity:.83}main{margin-left:260px;padding:30px 3vw;max-width:1800px}
+.head,.toolbar,footer,.line{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.tag{color:#16705f}h1{margin:15px 0 0;font-size:clamp(24px,3vw,35px);letter-spacing:-1px;overflow-wrap:anywhere}
+p{margin:6px 0 16px;color:#47635e}.btn,.link,.pill{border-radius:7px;padding:7px 11px;font-size:13px;font-weight:600}
+.btn{background:white;border:1px solid #cddbd7}.link{background:#e1f1eb;color:#075f50;margin:0 6px 7px 0}
+.btn:hover,.link:hover{background:#d5eedf}button:disabled{opacity:.4;cursor:default}
+.pill{background:#173e3c;color:white}.toolbar{margin:22px 0 12px;color:#42635f;font-size:14px}input{background:white;border:1px solid #bccfc9;border-radius:8px;padding:10px 12px;width:min(350px,100%)}
+.box{border:1px solid #d6e3df;border-radius:11px;background:white;overflow:hidden}
+.scroll{overflow:auto;max-height:56vh}table{border-collapse:separate;border-spacing:0;width:100%;font-size:14px;white-space:nowrap;font-variant-numeric:tabular-nums}
+td,th{padding:12px 15px;border-bottom:1px solid #e7eeeb;text-align:left;max-width:305px;overflow:hidden;text-overflow:ellipsis}
+th{position:sticky;top:0;background:#e8f1ed;font-size:13px;z-index:1;color:#254843}th:first-child,td:first-child{position:sticky;left:0}td:first-child{background:white}th:first-child{z-index:2}
+tbody tr:hover td{background:#eff9f2;cursor:pointer}td button,.text{color:#086357;font-weight:650;text-decoration:underline;text-underline-offset:3px}
+footer{padding:12px 14px;font-size:13px;color:#506762}footer button{margin-left:6px}small{font-size:12px}dialog{border:0;border-radius:15px;padding:24px;width:min(640px,95vw);color:inherit;max-height:85vh;overflow-wrap:anywhere}dialog::backdrop{background:#08282788}
+.field{padding:13px 0;border-top:1px solid #dbe7e1}.field b{font-size:14px;color:#075d52}.field small{display:block;color:#57716d;margin:1px 0 6px}.val{white-space:pre-wrap}
+.line{padding:13px 18px;border-bottom:1px solid #e6eeea}.line b{font-size:13px}.line .link{margin:0}#map .box{margin-bottom:14px}#map .field{padding:13px 18px}#menu{display:none}
+@media(max-width:850px){main{margin:0;padding:16px}aside{display:none;position:static;width:100%;height:auto}aside.open{display:block}#menu{display:inline-block}.tag{font-size:10px}.toolbar{margin-top:12px}.scroll{max-height:50vh}td,th{max-width:205px;padding:10px}aside button{padding:6px}.logo{margin-bottom:4px}}
+</style>
+<aside id="nav"><div class="logo">MarketMind <span>AI</span></div></aside>
+<main>
+<div class="head"><button class="btn" id="menu">Tables</button><span class="tag">MarketMind.sqlite &nbsp; / &nbsp; Read-only snapshot</span><button class="btn" id="example">Explore request #38 ↗</button></div>
+<h1 id="title"></h1><p id="intro"></p><div id="map" hidden></div>
+<section id="grid">
+<div id="links"></div>
+<div class="toolbar"><input type="search" id="search" aria-label="Search rows" placeholder="Search any column, e.g. case_38"><span id="count" aria-live="polite"></span></div>
+<div class="box"><div class="scroll" id="scroll"><table><thead id="cols"></thead><tbody id="rows"></tbody></table></div>
+<footer><span id="progress"></span><div><button id="prev" class="btn">Previous</button><button id="next" class="btn">Next</button></div></footer></div>
+<p><small>Click a row for the full text, column meanings and linked records. Scroll sideways for more columns. A dash marks a missing value.</small></p>
+</section></main>
+<dialog id="detail"><div class="head"><strong id="rowtitle"></strong><button id="close" class="btn">Close ✕</button></div><p id="rowlinks"></p><div id="fields"></div></dialog>
+<script>
+const db=/*DATA*/null
+const descriptions={
+ campaigns:"One row per campaign. The client owns the campaign. Its total budget can cover several decisions.",
+ marketing_requests:"Each row is a client question with a budget, a goal and a quality rule. There are 500 project requests and 37 worked examples.",
+ ads:"The actual ad copy and advertiser. Peer ads are for comparison, even if their campaign ID matches the client.",
+ case_scopes:"Where an ad can run and who can see it. Only rows marked eligible = 1 can receive funding.",
+ delivery_report:"One historical run of an ad for a specific audience. Spend here is what the ad already cost.",
+ ad_limits:"Spending caps and capacity for a specific ad in a specific scope. Check both IDs and dates.",
+ outcome_reports:"Results for a delivery. Funnel rows are intermediate steps. Outcome rows track final results.",
+ secondary_reports:"Quality checks. A failure rate of 3 out of 100 is 3%. Compare the rate to the client's rule.",
+ campaign_outputs:"The 37 supplied example answers. Their explanations can mention material kept in the original project.",
+ budget_requests:"A starting list for budget analysis. Requests linked to removed evidence or flagged by wording are set aside. Check the remaining requirements before recommending spend.",
+ request_performance:"One row per historical delivery, with the latest reports available on the request date. Compare eligible campaign ads only. An empty result may still be pending."
+}
+const help={
+ "campaign_id": "Connects the client's campaign to its requests and ads.",
+ "client": "Company asking the agency for help.",
+ "goal": "What the client wants to achieve.",
+ "audience_and_goal": "Who the campaign targets and what they should do.",
+ "primary_metric": "How the client judges success.",
+ "qualifying_outcome": "Exactly which result counts as a success.",
+ "total_budget_usd": "Budget for the whole campaign in dollars.",
+ "deadline_rule": "The client's general timing rule.",
+ "case_id": "Unique ID for one request. Use this to look up its question and scope.",
+ "question": "The client's original request.",
+ "as_of": "Imagine you are making the decision on this date. Ignore reports published later.",
+ "decision_deadline": "Last day to give the client an answer.",
+ "budget_usd": "Dollars available for this particular request.",
+ "objective": "cost_per_outcome means get each result cheaply. max_confirmed_outcomes means get as many results as possible. net_value means maximize value after costs.",
+ "success_event": "The exact event to count in outcome_reports.",
+ "outcome_value_usd": "Dollar value of a successful result, when supplied.",
+ "incentive_cost_usd": "Cost of the offer per qualifying result, when supplied.",
+ "secondary_metric": "A second measure the client wants to protect, such as the cancellation rate.",
+ "secondary_operator": "<= means at most. >= means at least.",
+ "secondary_limit_pct": "The cutoff percentage. With <= and 8, up to 8% is acceptable.",
+ "request_set": "scored is a project request. sample is a worked example.",
+ "review_reason": "Why this request might need excluded data. A blank means the first screen found no match.",
+ "ad_id": "Identifies one advertisement.",
+ "brand": "Company shown in the ad. For a peer ad this can differ from the client.",
+ "ad_source": "campaign belongs to the client. peer is a comparison ad.",
+ "ad_copy": "Words used in the advertisement.",
+ "cta": "Call to action, such as Shop now.",
+ "scope_id": "One combination of audience, market and placement.",
+ "country": "Country where the ad ran.",
+ "region": "City, state or local market.",
+ "audience": "People the ad targets.",
+ "platform": "Service showing the ad.",
+ "channel": "Where on that service the ad appears.",
+ "device": "Type of device.",
+ "os": "Operating system.",
+ "language": "Audience language setting.",
+ "age_band": "Age group.",
+ "eligible": "1 means this audience is allowed. 0 means exclude it. Blank means no request is linked.",
+ "max_spend_usd": "Maximum dollars for this scope, or for a specific ad in this scope when listed in ad_limits.",
+ "delivery_id": "One historical run of one ad. Use this to find its results.",
+ "delivery_date": "When the ad ran.",
+ "spend_usd": "Dollars already spent during that run.",
+ "impressions": "How many times the ad appeared.",
+ "clicks": "How often people clicked the ad.",
+ "interactions": "Recorded engagements with the ad.",
+ "limit_id": "Identifies one placement rule.",
+ "remaining_capacity": "Number of additional units the placement can support, if specified.",
+ "effective_on": "First day the restriction applies.",
+ "reported_on": "When this information became available.",
+ "reason": "The original placement terms or explanation of the limit.",
+ "report_id": "ID for a single result or quality report.",
+ "event": "Name of the action being counted.",
+ "stage": "funnel is an earlier step. outcome is a final result.",
+ "count": "How many events were recorded. Blank results may still be pending.",
+ "settles_on": "When the pending result is due for confirmation.",
+ "measurement_definition": "How the reported action was measured.",
+ "metric": "Name of the quality check.",
+ "numerator": "Number of cases meeting the condition being measured.",
+ "denominator": "Total cases checked. Divide the numerator by this number.",
+ "window_days": "How long people were observed, in days.",
+ "allocations_json": "List of suggested amounts for specific ads and scopes.",
+ "unallocated_budget_usd": "Dollars the example leaves unspent.",
+ "rationale": "Why the supplied example recommends that plan.",
+ "outcomes": "Latest available count of the requested final result.",
+ "cost_per_outcome_usd": "Historical spend divided by results. Blank if results are unknown or zero.",
+ "secondary_pct": "100 times the numerator divided by the denominator. Rounded for display.",
+ "scope_cap_usd": "Total spending limit shared across the scope.",
+ "ad_cap_usd": "Spending limit for this specific ad in the scope.",
+ "outcome_due": "Date the pending outcome report should settle.",
+ "outcome_report": "The source outcome report ID.",
+ "secondary_report": "The source quality report ID."
+}
+const $=id=>document.getElementById(id)
+const add=(parent,tag,text,cls)=>{const n=document.createElement(tag); n.textContent=text??'';if(cls)n.className=cls; parent.append(n); return n}
+function button(p,text,fn,cls='link'){const n=add(p,'button',text,cls);n.onclick=fn;return n}
+const allNames=Object.keys(db), nav={},limit=25
+let current,filtered=[],page=0,exact=null
+for(const kind of ['table','view']){
+ add($('nav'),'h3',kind==='table'?'Tables':'Saved queries')
+ for(const name of allNames.filter(k=>db[k].kind===kind)){
+ const b=button($('nav'),name,()=>openTable(name),'');nav[name]=b;add(b,'small',db[name].rows.length.toLocaleString('en-US'))
+ }}
+add($('nav'),'h3','Database')
+nav.map=button($('nav'),'Relationships  ↗',()=>openTable('map'),'')
+function openTable(name,filter=null){
+ $('detail').close(); $('nav').classList.remove('open');current=name
+ for(const [k,b] of Object.entries(nav))b.classList.toggle('active',k===name)
+ $('grid').hidden=name==='map';$('map').hidden=name!=='map'
+ $('title').textContent=name==='map'?'Relationships':name
+ $('intro').textContent=descriptions[name]||'A foreign key connects a row to another table. For example, every request has a campaign_id that points to its campaign.'
+ window.scrollTo(0,0)
+ if(name==='map'){drawMap();return}
+ const d=db[name];$('links').replaceChildren()
+ for(const [col,[target]] of Object.entries(d.links))
+ button($('links'),col+' → '+target,()=>openTable(target))
+ if(name==='marketing_requests')button($('links'),'See budget candidates',()=>openTable('budget_requests'))
+ $('cols').replaceChildren()
+ const tr=add($('cols'),'tr')
+ for(const c of d.cols)add(tr,'th',c).title=help[c]||c
+ exact=filter; $('search').value=filter?String(filter[1]):'';search()
+}
+function drawMap(){
+ const m=$('map');m.replaceChildren()
+ const box=add(m,'div','','box')
+ for(const [child,d] of Object.entries(db))for(const [key,[parent,pkey]] of Object.entries(d.links)){
+  const line=add(box,'div','','line')
+  button(line,child,()=>openTable(child));add(line,'b',key+' → '+pkey);button(line,parent,()=>openTable(parent))
+ }
+ add(m,'p','To follow one request, open marketing_requests, search for case_38 and click its row. Then follow case_scopes to delivery_report.')
+}
+function search(){
+ const d=db[current],word=$('search').value.toLowerCase().trim()
+ filtered=exact?d.rows.filter(r=>r[d.cols.indexOf(exact[0])]===exact[1]):d.rows.filter(r=>!word||r.some(v=>v!=null&&String(v).toLowerCase().includes(word)))
+ page=0;render()
+}
+function render(){
+ const start=page*limit,end=Math.min(filtered.length,start+limit)
+ $('count').textContent=filtered.length.toLocaleString('en-US')+' rows · '+db[current].cols.length+' columns'
+ $('progress').textContent=filtered.length?(start+1)+'–'+end+' of '+filtered.length:'No matching rows'
+ $('prev').disabled=!page;$('next').disabled=end>=filtered.length
+ $('rows').replaceChildren();$('scroll').scrollTo(0,0)
+ for(const r of filtered.slice(start,end)){
+  const tr=add($('rows'),'tr');tr.onclick=()=>detail(r)
+  r.forEach((v,i)=>{const td=add(tr,'td');if(!i){button(td,v,ev=>{ev.stopPropagation();detail(r)},'text')}else{td.textContent=v??'—'} })
+ }
+}
+function detail(row){
+ const d=db[current],rec=Object.fromEntries(d.cols.map((k,i)=>[k,row[i]]))
+ $('rowtitle').textContent=current+'  /  '+row[0];$('fields').replaceChildren();$('rowlinks').replaceChildren()
+ const jump=(target,key,val)=>button($('rowlinks'),target+' ↗',()=>openTable(target,[key,val]))
+ if(rec.case_id&&current!=='request_performance')jump('request_performance','case_id',rec.case_id)
+ if(d.kind==='view')jump('marketing_requests','case_id',rec.case_id)
+ for(const [child,t] of Object.entries(db))for(const [fk,[parent,pk]] of Object.entries(t.links))
+  if(parent===current && t.rows.some(r=>r[t.cols.indexOf(fk)]===rec[pk]))jump(child,fk,rec[pk])
+ for(const [col,val] of Object.entries(rec)){
+  const f=add($('fields'),'div','','field');add(f,'b',col);add(f,'small',help[col])
+  if(d.links[col]&&val!=null){const [t,k]=d.links[col];button(f,val+' → '+t,()=>openTable(t,[k,val]),'text')}
+  else add(f,'div',val??'—','val')
+ }
+ $('detail').showModal();$('detail').scrollTop=0
+}
+$('menu').onclick=()=>{$('nav').classList.toggle('open');window.scrollTo(0,0)}
+$('close').onclick=()=>$('detail').close()
+$('search').oninput=()=>{exact=null;search()}
+$('prev').onclick=()=>{page--;render()};$('next').onclick=()=>{page++;render()}
+$('example').onclick=()=>openTable('request_performance',['case_id','case_38'])
+openTable('marketing_requests')
+</script></html>
