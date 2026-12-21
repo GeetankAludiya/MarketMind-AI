@@ -23,7 +23,7 @@ strong, b { font-weight:650 }
 .icon-button { width:34px; height:34px; color:var(--muted); border-radius:8px }
 .icon-button:hover, #filter[aria-expanded=true] { color:var(--purple); background:var(--pale) }
 .line, .ticket-title, .brand, .bar-right, .topbar, .crumb, .search, h1, h2, .meta, .meta span, .input,
-.switch-line, .verified, .stage, .estimate, summary, #connection { display:flex; align-items:center }
+.verified, .stage, .estimate, summary, #connection { display:flex; align-items:center }
 .line { justify-content:space-between; gap:12px }
 h2 { gap:10px; font-size:18px; font-weight:650; letter-spacing:-.45px; line-height:1.35 }
 h3 { font-size:15px; margin-top:16px }
@@ -126,12 +126,6 @@ label { font-weight:550 }
 .input input { font-weight:600; appearance:textfield }
 .input input::-webkit-inner-spin-button { appearance:none }
 #limit { font-size:13px; white-space:nowrap }
-.switch-line { justify-content:space-between; gap:10px; cursor:pointer; margin:18px 0 20px }
-.switch-line small { display:block; margin-top:2px; font-size:12.5px }
-#qwen { appearance:none; margin:0; border-radius:20px; height:22px; width:39px; flex-shrink:0; background:#c9cedd; padding:3px; cursor:pointer }
-#qwen:before { content:""; display:block; width:16px; height:16px; border-radius:100%; background:white; box-shadow:0 1px 3px #28335540; transition:transform .2s }
-#qwen:checked { background:var(--purple) }
-#qwen:checked:before { transform:translateX(17px) }
 .primary { border-radius:9px; padding:11px; background:linear-gradient(105deg,#7351ed,#6041da); color:white; box-shadow:0 2px 4px #5c3cdd26; font-size:15px }
 .primary:not(:disabled):hover { background:#5834d6 }
 #draft-change { color:var(--purple); margin-top:6px }
@@ -240,7 +234,6 @@ details[open] summary svg { transform:rotate(90deg) }
   #tabs [data-icon] { display:none }
   .table-card .line { flex-wrap:wrap; gap:5px }
   .settings>.line:first-child { margin-bottom:12px }
-  .switch-line { margin:13px 0 }
   .table-card .line .text-button { font-size:12px }
   .settings { font-size:14px }
   dl { grid-template-columns:1fr; gap:14px }
@@ -289,3 +282,44 @@ details[open] summary svg { transform:rotate(90deg) }
   tbody td[data-title]:before { content:attr(data-title); display:block; color:var(--muted); font-size:12px }
   .estimate { border-top:1px solid var(--line); align-items:flex-start }
 }
+
+/* Gemini is opt-in. Standard planning and the dictionary stay local. */
+.gem-link { display:flex; justify-content:space-between; align-items:center; padding:12px; margin:15px 0; color:var(--purple); background:#f5f2ff; border-radius:9px; text-align:left }
+.gem-link small { display:block; margin-top:3px; font-size:12px }
+.composer h2 .icon { color:var(--purple) }
+.composer .line,.assistant-answer .line { flex-wrap:wrap }
+.composer label { font-size:14px }
+textarea { display:block; font:inherit; width:100%; resize:vertical; border-radius:9px; padding:12px; margin:7px 0 12px; border:1px solid #cdd2e2; color:inherit; outline-color:var(--purple) }
+.examples { display:flex; flex-wrap:wrap; gap:8px; margin:16px 0 20px }
+.example { color:#5844bd; background:#f5f2ff; border:1px solid #e5e0fc; border-radius:9px; padding:7px 11px; font-size:13px; text-align:left }
+.example:hover,.gem-link:hover { background:#ece6ff }
+.submit-row { display:flex; gap:20px; align-items:center; justify-content:space-between }
+.submit-row small { max-width:630px }
+.submit-row button { white-space:nowrap; padding-inline:21px }
+.ask-meta { border-top:1px solid var(--line); margin-top:17px; padding-top:12px }
+.trace { display:block; margin-top:16px }
+.jump { margin-top:12px }
+#reference { width:min(720px,96vw) }
+#reference dd { font-size:14px }
+#reference summary { word-break:break-word }
+@media(max-width:1080px) {
+ #tabs { gap:14px; flex-wrap:wrap }
+ #tabs [data-icon] { display:none }
+}
+@media(max-width:640px) {
+ .submit-row { flex-direction:column; align-items:stretch; gap:12px }
+ #tabs { gap:0 12px; justify-content:flex-start }
+ #tabs button { font-size:13px; padding:8px 0 }
+ .composer .line { gap:5px }
+}
+
+.local-tools { margin-top:18px }
+.local-tools summary { color:var(--purple); font-size:14px; font-weight:600 }
+.local-tools summary small { margin-left:auto }
+#local-form { display:grid; gap:12px; grid-template-columns:repeat(auto-fit,minmax(155px,1fr)); align-items:end }
+#local-values { display:contents }
+#local-form input { display:block; margin-top:5px; height:40px; border:1px solid #dcdfe9; border-radius:9px; padding:8px }
+#local-form input:focus { border-color:var(--purple) }
+#local-form label { min-width:0; font-size:13px }
+#local-form input:disabled { background:#eff1f7 }
+#local-form input,#local-form select { font-weight:400 }

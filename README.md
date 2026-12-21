@@ -20,11 +20,17 @@ Open the [planner](http://127.0.0.1:8000/) or [API documentation](http://127.0.0
 
 Open [request #37](http://127.0.0.1:8000/#case_37). Colorado can use $65 and Texas can use $35. The original $130 budget leaves $30 unspent. Enter **90** and click **Run plan**. The proposed split becomes $65 and $25. Open **Evidence** to compare the ads. The planner never places an order or modifies the saved budget.
 
+## Ask Gemini or use local filters
+
+Open **Ask Gemini** and select **Set conditions manually** to compare ads, inspect reports or try extra conditions without an API key. To enable natural language, set `GEMINI_API_KEY` in a private `.env` file in this folder. Only explicit Gemini questions send context to Google. Standard plans and tests are offline.
+
+The backend limits Gemini to one request per question, 6 per minute and 40 per UTC day. It reuses repeated interpretations in memory. Read the [usage and privacy guide](docs/guide.md#ask-a-new-question-about-a-request) for details.
+
 ## Project layout
 
 | Folder | Purpose |
 | --- | --- |
-| [backend](backend/) | FastAPI, the LangGraph workflow, SQLite queries and the optional local Qwen3 reader |
+| [backend](backend/) | FastAPI, the LangGraph workflow, SQLite queries and optional Gemini tool selection |
 | [backend/agents](backend/agents/) | Read the client's requirements, calculate a plan and check the draft |
 | [frontend](frontend/) | HTML, CSS and JavaScript served by FastAPI |
 | [database](database/) | Builder, table definitions, saved queries and the table explorer template |
@@ -38,7 +44,7 @@ Open [request #37](http://127.0.0.1:8000/#case_37). Colorado can use $65 and Tex
 
 The planner supports 228 of the 500 original requests. The remaining 272 are flagged for review, including requests that may need visual assets or experiment data. The database keeps 37 worked examples separate. Cost and outcome estimates depend on historical performance.
 
-The default workflow uses Python rules. Local Qwen3 can check one instruction when enabled. A disagreement can prevent the release of a draft, including for PUMA #37. For an explanation, see **Agent activity**. The tests simulate model responses and do not measure model accuracy.
+Standard plans use Python rules and SQL. **Ask Gemini** adds natural-language questions for a selected case. The evaluator checks each allocation. A failed or ambiguous interpretation can require manual selection.
 
 Run these commands from the project root in a second terminal.
 

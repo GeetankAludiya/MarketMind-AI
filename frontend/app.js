@@ -24,7 +24,7 @@ const icon = key => `<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="c
 const $ = selector => document.querySelector(selector);
 document.querySelectorAll('[data-icon]').forEach(el => el.innerHTML = icon(el.dataset.icon));
 
-// Escape all client text, including any quote returned by Qwen.
+// Escape all client text, including client wording.
 const esc = value => String(value ?? '—').replaceAll('&','&amp;').replaceAll('<','&lt;')
   .replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'",'&#39;');
 const amount = n => n == null ? '—' : Number(n).toLocaleString('en-US', {maximumFractionDigits:2});
@@ -38,7 +38,7 @@ const colors = ['#7054ed','#28bba7','#ee9e45','#599ae8','#ce699e'];
 const swatch = color => `<i class="dot" style="background:${color}"></i>`;
 const mobile = matchMedia('(max-width: 820px)');
 let requests = [], current = null, result = null, page = 'plan', pending = null;
-let budget = '', useQwen = false;
+let budget = '';
 
 // All data comes from the same FastAPI server that serves this page.
 async function api(url, options = {}) {
@@ -78,7 +78,7 @@ function renderList() {
 
 function renderHeading() {
   const r = current;
-  const ready = result?.verdict === 'PASS' && result.plan;
+  const ready = result?.verdict === 'PASS' && result.plan && !asking;
   document.title = `${r.client} ${caseNum(r.case_id)} · MarketMind AI`;
   $('#heading').innerHTML = `<div class="line"><h1>${esc(r.client)} <small>Request ${caseNum(r.case_id)}</small></h1>
     <button class="secondary" id="export" aria-label="Export plan as JSON" title="Download JSON" ${ready ? '' : 'disabled'}>
@@ -90,6 +90,192 @@ function renderHeading() {
     </div>`;
 }
 
+// The backend chooses and validates an action. Only a checked plan can be exported.
+let question = '', response = null, asking = null, askError = '', usage = null;
+
+async function refreshUsage() {
+  try {
+    const res = await fetch('/api/gemini/status');
+    if (res.ok) usage = await res.json();
+  } catch { /* the offline planner remains available */ }
+  const counter = $('#usage');
+  if (counter) counter.textContent = usageText();
+}
+
+function usageText() {
+  if (!usage) return 'Up to 1 API request per question';
+  return usage.configured ? `${usage.calls}/${usage.day_limit} requests today · ${amount(usage.tokens)} tokens` :
+    'Add GEMINI_API_KEY to .env to enable';
+}
+
+function localForm() {
+  return `<details class="local-tools" ${askError || response?.action==='clarify' ? 'open':''}>
+    <summary>${icon('filter')} Set conditions manually <small>Offline · 0 tokens</small></summary>
+    <form id="local-form">
+      <label>Action<select name="action"><option value="plan_budget">Plan a budget</option>
+        <option value="compare_ads">Compare ads</option><option value="read_reports">Report history</option></select></label>
+      <label>Budget (USD)<input type="number" required name="budget_usd" min="0.01" max="${current.budget_usd}" step="0.01" value="${esc(budget)}"></label>
+      <label>Minimum results<input type="number" name="min_results" min="1" step="1" max="1000000" placeholder="Optional"></label>
+      <div id="local-values">Loading available filters…</div>
+      <button class="secondary" disabled>Run locally</button>
+    </form>
+  </details>`;
+}
+
+async function setupLocal() {
+  const form = $('#local-form');
+  form.onsubmit = event => {
+    event.preventDefault();
+    const fields = Object.fromEntries(new FormData(form));
+    const {action,budget_usd,min_results,...filters} = fields;
+    const body = {action,filters:Object.fromEntries(Object.entries(filters).filter(([,v])=>v))};
+    if (action === 'plan_budget') {
+      body.budget_usd = budget_usd;
+      if (min_results) body.min_results = Number(min_results);
+    }
+    askServer(body);
+  };
+  form.elements.action.onchange = () => {
+    for (const name of ['min_results','budget_usd']) {
+      form.elements[name].disabled = form.elements.action.value !== 'plan_budget';
+    }
+  };
+  try {
+    const options = await api(`/${current.case_id}/options`);
+    if (!form.isConnected) return;
+    form.querySelector('#local-values').innerHTML = Object.entries(options).map(([key,values])=>
+      `<label>${label(key)}<select name="${esc(key)}"><option value="">All</option>${values.map(v=>`<option>${esc(v)}</option>`).join('')}</select></label>`).join('');
+    form.querySelector('button').disabled = !!asking;
+  } catch {
+    form.querySelector('#local-values').textContent = 'Unable to load filter options.';
+  }
+}
+
+function localExamples() {
+  const demo = Number((current.budget_usd * .75).toFixed(2));
+  return [
+    [`Plan with ${money(demo)}`, {action:'plan_budget', budget_usd:demo}],
+    ['Compare the ads by cost per result', {action:'compare_ads'}],
+    ['What counts as a successful outcome?', {action:'read_terms'}],
+    ['Show historical outcome reports', {action:'read_reports'}]
+  ];
+}
+
+function promptView() {
+  return `<section class="card composer">
+    <div class="line"><h2>${icon('spark')}Ask about ${esc(current.client)}</h2><small id="usage" title="Local app usage since midnight UTC">${esc(usageText())}</small></div>
+    <p>Try a new budget or filter by region, ad, platform, device or minimum confirmed results. The original client rules still apply.</p>
+    <small>Run a shortcut locally with zero Gemini tokens. Shortcuts use all eligible placements.</small>
+    <div class="examples">${localExamples().map(([title],i)=>`<button type="button" class="example" data-shortcut="${i}" ${asking || pending ? 'disabled':''}>${esc(title)}</button>`).join('')}</div>
+    <form id="ask-form">
+      <label for="question">Your question</label>
+      <textarea id="question" required minlength="2" maxlength="500" rows="3" placeholder="How should we divide the budget between eligible ads?" ${asking?'disabled':''}>${esc(question)}</textarea>
+      <div class="submit-row"><small>Gemini receives your question, budget, objective, success and quality rules, and available filter values. Keep private information out of your question.</small>
+        <button class="primary" ${asking || pending ? 'disabled':''}>${icon('spark')}${asking?'Checking…':'Ask Gemini'}</button></div>
+    </form>
+    ${localForm()}
+    <div class="line ask-meta"><small>Default budget ${money(Number(budget))}. Include any filters in each question.</small>
+      <button class="text-button" id="dictionary">Data dictionary</button></div>
+  </section>
+  <div role="status">${asking?'<section class="card centered"><div class="loader"></div><p>Checking your request…</p></section>':
+    askError?`<div class="notice">${esc(askError)} The previous plan has not changed.</div>`:answerView()}</div>`;
+}
+
+function answerView() {
+  if (!response) return '';
+  const {summary, action, rows, terms, workflow:run, usage:cost} = response;
+  const filters = Object.entries(response.filters || {}).map(([k,v]) => `${label(k)} = ${esc(v)}`);
+  if (response.min_results) filters.push(`At least ${response.min_results} results`);
+  const title = {clarify:'Please clarify',plan_budget:'Checked scenario',compare_ads:'Ad comparison',
+                 read_terms:'Client requirements',read_reports:'Report history'}[action];
+  const badge = cost.cached ? 'Cached · 0 tokens' : `${cost.calls} API call${cost.calls===1?'':'s'} · ${amount(cost.tokens)} tokens`;
+  const cards = rows.map(r=>action==='compare_ads'?
+    `<details><summary>${icon('right')}<strong>${ad(r.ad_id)} · ${esc(r.region)}</strong>
+      <span>${money(r.cpa_usd)} per result</span><span>${esc(r.status)}</span></summary>
+      ${facts([['Historical spend',money(r.spend_usd)],['Confirmed results',amount(r.outcomes)],
+        ['Click-through rate',`${amount(r.ctr_pct)}%`],['Quality',r.quality_pct==null?'Unknown':`${amount(r.quality_pct)}%`],
+        ['Outcome report',esc(r.outcome_report)],['Quality report',esc(r.secondary_report)],
+        ['Delivery',esc(r.delivery_id)],['Platform',esc(r.platform)]])}</details>`:
+    `<details><summary>${icon('right')}<strong>${label(r.event)} · ${amount(r.count)}</strong><span>${date(r.reported_on)}</span><span>${esc(r.delivery_id)}</span></summary>
+      ${facts([['Report ID',esc(r.report_id)],['Stage',label(r.stage)],['Definition',esc(r.measurement_definition)],['Settles',date(r.settles_on)]])}</details>`).join('');
+  return `<section class="card assistant-answer">
+    <div class="line"><h2>${title}</h2><small>${badge}</small></div>
+    <p>${esc(response.prompt)}</p>
+    <p><strong>${esc(summary)}</strong></p>
+    ${filters.length?`<p>${filters.join(' · ')}</p>`:''}
+    ${terms?facts([['Available budget',money(terms.budget_usd)],['Deadline',date(terms.decision_deadline)],
+      ['Use reports through',date(terms.as_of)],['Success',esc(terms.qualifying_outcome)],
+      ['Primary metric',esc(terms.primary_metric)],['Quality',`${label(terms.secondary_metric)} ${esc(terms.secondary_operator)} ${amount(terms.secondary_limit_pct)}%`]]):''}
+    ${cards}
+    ${run?.plan ? run.plan.allocations.map(a=>`<p><strong>${money(a.allocation_usd)}</strong> · ${ad(a.ad_id)} in ${esc(a.region)}</p>`).join('') : ''}
+    ${run?`<button class="text-button jump" data-page="plan">View full plan ${icon('right')}</button>`:''}
+    <small class="trace">Local tool · ${esc(action)} ${run?' → Decision → Evaluation '+esc(run.verdict):''}</small>
+  </section>`;
+}
+
+function bindAsk() {
+  refreshUsage();
+  setupLocal();
+  $('#question').oninput = event => { question = event.target.value; };
+  document.querySelectorAll('.example').forEach(button => button.onclick = () => {
+    const [title, body] = localExamples()[button.dataset.shortcut];
+    askServer(body, title);
+  });
+  $('#dictionary').onclick = async () => {
+    try {
+      const raw = await fetch('/api/dictionary');
+      const data = await raw.json();
+      $('#reference').innerHTML = `<div class="line"><h2>Data dictionary</h2><button class="icon-button" aria-label="Close dictionary" onclick="this.closest('dialog').close()">${icon('close')}</button></div>
+        <p>Open a table to see its columns and relationships.</p>
+        ${Object.entries(data.tables).map(([name,t])=>`<details><summary>${icon('right')}<strong>${esc(name)}</strong></summary><p>${esc(t.description)}</p>
+          ${facts(Object.entries(t.columns).map(([k,v])=>[esc(k),esc(v.meaning)+(t.relationships[k]?` → ${esc(t.relationships[k])}`:'')]))}</details>`).join('')}
+        <h3>Calculated metrics</h3>${facts(Object.entries(data.calculations).map(([k,v])=>[esc(k),esc(v)]))}`;
+      $('#reference').showModal();
+    } catch { notify('Could not open the dictionary.'); }
+  };
+  $('#ask-form').onsubmit = async event => {
+    event.preventDefault();
+    askServer(null);
+  };
+}
+
+async function askServer(manual, title = 'Manual conditions') {
+    if (asking || pending || (!manual && !question.trim())) return;
+    if (!manual && !(Number(budget)>0 && Number(budget)<=current.budget_usd)) {
+      askError = 'Correct the budget in Plan settings first.';
+      display();
+      return;
+    }
+    const controller = new AbortController();
+    asking = controller;
+    askError = '';
+    response = null;
+    notify();
+    renderHeading();
+    display();
+    try {
+      const answer = await api(`/${current.case_id}/${manual?"local":"ask"}`, {
+        method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify(manual || {question:question.trim(),budget_usd:budget}),signal:controller.signal
+      });
+      if (asking !== controller || answer.case_id !== current.case_id) return;
+      response = {...answer,prompt:manual?title:question};
+      if (answer.workflow) {
+        result = answer.workflow;
+        budget = String(result.budget_usd);
+      }
+    } catch (error) {
+      if (asking === controller) askError = error.message;
+    } finally {
+      if (asking === controller) {
+        asking = null;
+        renderHeading();
+        display();
+        $('.assistant-answer')?.scrollIntoView({block:'nearest'});
+      }
+    }
+}
+
 function settings() {
   return `<form class="card settings" id="settings">
     <div class="line"><h2>Plan settings</h2>${icon('filter')}</div>
@@ -97,10 +283,8 @@ function settings() {
       <button type="button" class="text-button" id="reset">${icon('refresh')}Reset</button></div>
     <div class="input"><span>$</span><input type="number" id="budget" required step="0.01" min="0.01"
       max="${current.budget_usd}" value="${esc(budget)}" aria-describedby="limit"><span id="limit">Max ${money(current.budget_usd)}</span></div>
-    <label class="switch-line"><span>Check with local Qwen3
-      <small>Optional · May take several minutes</small></span>
-      <input id="qwen" role="switch" type="checkbox" ${useQwen ? 'checked' : ''}></label>
-    <button class="primary" ${pending ? 'disabled' : ''}>${icon('spark')}Run plan</button>
+    <button type="button" class="gem-link" data-page="ask">${icon('spark')}<span>Ask Gemini<small>Try your own conditions</small></span>${icon('right')}</button>
+    <button class="primary" ${pending ? 'disabled' : ''}>${['gemini','manual'].includes(result?.model.mode)?'Run standard plan':'Run plan'}</button>
     <small id="draft-change" hidden>Run the plan to apply your changes.</small>
   </form>`;
 }
@@ -195,7 +379,7 @@ function planView(plan) {
   let summary;
   if (pending) {
     summary = `<div class="card centered"><div class="loader"></div><h2>Checking the plan…</h2>
-      <p>${useQwen ? 'Waiting for the local model and the three agents.' : 'Comparing placements and checking spending limits.'}</p>
+      <p>Comparing placements and checking spending limits.</p>
       <button class="text-button" id="cancel">Stop waiting</button></div>`;
   } else if (!plan) {
     const title = result?.verdict === 'REVIEW' ? 'Needs human review' : 'No plan available';
@@ -206,7 +390,12 @@ function planView(plan) {
   } else {
     summary = allocation(plan);
   }
-  return `<div class="grid">${summary}${settings()}</div>` + (plan ? `
+  const custom = ['gemini','manual'].includes(result?.model.mode);
+  const restriction = plan?.requirements.constraints;
+  const conditions = Object.entries(restriction?.filters || {}).map(([k,v])=>label(k)+' = '+esc(v));
+  if (restriction?.min_results) conditions.push('Minimum results = '+restriction.min_results);
+  const banner = custom ? `<div class="notice">${result.model.mode==="manual"?"Manual":"Gemini"} scenario \u00b7 ${money(result.budget_usd)} ${conditions.join(' \u00b7 ')}. Running a standard plan clears the extra conditions.</div>` : '';
+  return `${banner}<div class="grid">${summary}${settings()}</div>` + (plan ? `
     ${placements(plan)}
     <section class="card reasoning">
       <h2>${icon('bulb')}Why this plan?</h2>
@@ -262,7 +451,7 @@ function evidenceView(plan) {
 function activityView(plan) {
   if (!result) return '<div class="card">Run a plan to see the steps the agents took.</div>';
   const {model, steps, checks} = result;
-  const mode = model.mode === 'qwen' ? 'Python rules and local Qwen3' : 'Python rules';
+  const mode = model.mode === 'manual' ? 'Manual filters' : model.mode === 'gemini' ? 'Gemini \u00b7 '+esc(model.action)+' \u00b7 '+amount(model.tokens)+' tokens' : 'Python rules';
   const stages = [
     ['Requirement Agent',`${mode} · ${objective(current.objective)} · ${money(result.budget_usd)} budget`],
     ['Decision Agent',plan?.policy || 'Prepared a draft for evaluation.'],
@@ -284,8 +473,9 @@ function display() {
   document.querySelectorAll('#tabs button').forEach(button => {
     button.setAttribute('aria-current', String(button.dataset.page === page));
   });
-  const views = {plan:planView,request:requestView,evidence:evidenceView,activity:activityView};
+  const views = {ask:promptView,plan:planView,request:requestView,evidence:evidenceView,activity:activityView};
   $('#view').innerHTML = views[page](result?.verdict === 'PASS' ? result.plan : null);
+  if (page === 'ask') { bindAsk(); $('#export').disabled = true; }
   if (page === 'plan') {
     $('#settings').onsubmit = event => {
       event.preventDefault();
@@ -295,7 +485,6 @@ function display() {
       }
     };
     $('#budget').oninput = () => { budget = $('#budget').value; showChanges(); };
-    $('#qwen').onchange = () => { useQwen = $('#qwen').checked; showChanges(); };
     $('#reset').onclick = () => {
       budget = String(current.budget_usd);
       $('#budget').value = budget;
@@ -306,7 +495,7 @@ function display() {
       $('#cancel').onclick = () => {
         pending.abort();
         pending = null;
-        notify('Stopped waiting for this plan. A local model already running may take time to finish.');
+        notify('Stopped waiting for this plan.');
         display();
       };
     } else showChanges();
@@ -314,7 +503,7 @@ function display() {
 }
 
 function showChanges() {
-  const changed = result && (Number(budget) !== result.budget_usd || useQwen !== (result.model.mode !== 'rules'));
+  const changed = result && (Number(budget) !== result.budget_usd);
   $('#draft-change').hidden = !changed;
   $('#export').disabled = !!changed || !result?.plan || result.verdict !== 'PASS';
 }
@@ -327,14 +516,14 @@ function notify(message = '', retry = false) {
 async function runPlan() {
   const controller = new AbortController();
   pending = controller;
-  result = null;
+  result = response = null;
   notify();
   renderHeading();
   display();
   try {
     const data = await api(`/${current.case_id}/plan`, {
       method:'POST', headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({budget_usd:budget, use_qwen:useQwen}), signal:controller.signal
+      body:JSON.stringify({budget_usd:budget}), signal:controller.signal
     });
     if (controller !== pending) return;
     if (data.case_id !== current.case_id || data.budget_usd !== Number(budget)) {
@@ -360,7 +549,9 @@ async function selectCase() {
   pending = controller;
   page = 'plan';
   result = null;
-  useQwen = false;
+  asking?.abort();
+  asking = response = null;
+  question = askError = '';
   const id = location.hash.slice(1) || 'case_37';
   current = requests.find(r => r.case_id === id);
   renderList();
@@ -443,9 +634,10 @@ $('#requests').onclick = e => {
 };
 $('#main').onclick = e => {
   const tab = e.target.closest('[data-page]');
-  if (tab) {
+  if (tab && !asking && !pending) {
     page = tab.dataset.page;
     display();
+    if (!['ask','plan'].includes(page)) renderHeading();
     $('#main').scrollTop = 0;
   }
   if (e.target.closest('#retry')) {

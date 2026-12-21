@@ -20,7 +20,7 @@ Open [MarketMind AI](http://127.0.0.1:8000/) in your browser. The same server pr
 2. Open **Plan**. Ad 98 can use $65 in Colorado and $35 in Texas. The other $30 stays unallocated because the placements have reached their limits.
 3. In **Plan settings**, enter `90` and click **Run plan**. Colorado still gets $65. Texas gets the remaining $25. **Reset** restores the budget field. Run again to recalculate.
 4. Open **Evidence**. Expand the Colorado ads. Ad 98 historically cost $6.79 per result and Ad 97 cost $11.88. They share one $65 limit.
-5. Open **Agent activity** to see the checks and whether the local model ran. Choose **Export plan** to download a checked result and its evidence as JSON. Keep the file private.
+5. Open **Agent activity** to see the checks and the planning mode. Choose **Export plan** to download a checked result and its evidence as JSON. Keep the file private.
 
 Try [CHAGEE request #59](http://127.0.0.1:8000/#case_59) at $100 to see a hold. No full booking fits. Estimates depend on past performance. Changing views, testing budgets and exporting plans do not spend money or change SQLite.
 
@@ -29,7 +29,41 @@ Try [CHAGEE request #59](http://127.0.0.1:8000/#case_59) at $100 to see a hold. 
 - `frontend/index.html` defines the page and `styles.css` controls its desktop and phone layout.
 - `frontend/app.js` fetches the shortlist and request details. It sends your budget to the plan endpoint and displays the response.
 - `backend/api.py` serves the page and sends planning requests to `workflow.py`. Python chooses the ads, calculates allocations and checks the result.
-- Local Qwen3 is optional and off by default. It checks the wording of the request. The app shows a warning when it falls back to Python rules. Switching requests resets the budget and model option.
+- Use **Ask Gemini** for new questions or select a zero-token manual action. The offline planner still works without API keys.
+
+## Ask a new question about a request
+
+The four shortcut buttons run locally with zero Gemini tokens. Each runs immediately using the original client rules and no extra filters. A typed question stays in the editor. The budget shortcut uses 75% of the original request budget. For [Target #36](http://127.0.0.1:8000/#case_36), the $93.75 shortcut leaves all $93.75 unspent because a full booking costs $125. The shortfall is $31.25.
+
+Open [PUMA #37](http://127.0.0.1:8000/#case_37) and choose **Ask Gemini**. You can test the same tools without a key. Open **Set conditions manually**, set the budget to 90 and select Texas. The market limit is $35, so the plan holds $55. Open **View full plan** to inspect the allocations and export a checked result.
+
+For natural language, configure `GEMINI_API_KEY` locally in the root `.env` file or your server environment. Never put the key in the frontend or commit it. The server loads it when a call is needed. An example question is “With $90 available, use Texas only. What can I allocate?” Check the displayed conditions before following the advice. The model can miss an instruction. A standard plan removes additional filters. Each new question uses the displayed budget and a fresh set of filters.
+
+| Selected action | Local work |
+| --- | --- |
+| `read_terms` | Return the original goal, quality threshold, budget and deadline. |
+| `compare_ads` | Calculate performance and check basic eligibility. |
+| `read_reports` | Retrieve dated outcome and funnel records through the reporting cutoff. |
+| `plan_budget` | Apply optional filters, budget and minimum confirmed results. Run the three agents and verify the draft. |
+| `clarify` | Withhold an ambiguous action. Use manual conditions or ask a narrower question. |
+
+**What leaves your computer** — Only an explicit Gemini submission sends the typed question, original budget, objective, success event, qualifying outcome, quality rule, available filter values and tool descriptions to Google. The server keeps report rows, allocations and model-independent calculations local. Keep personal information out of the question. Manual actions and opening the site never call Gemini.
+
+**Request limits** — The local single-server limits are 6 requests per minute and 40 per UTC day, configured in `backend/gemini.py`. The server stores counts and recent timestamps in `data/gemini_usage.json`. These counts cover only this app. Failed attempts count toward the request cap. Tokens count when the API provides usage metadata. Repeated identical questions with the same context can use the last 128 in-memory interpretations, cleared on restart. The server always retrieves fresh local evidence. There are no automatic paid retries.
+
+**What the model controls** — Gemini 3.1 Flash-Lite selects one function and proposes arguments. The server pins the selected request, validates fields and amounts, and binds filter values to local SQL. It never accepts generated SQL or trusts a model-provided allocation. The original marketing request still uses the existing supported rules. This is for new questions about the 228 supported cases. It does not create a new campaign or handle arbitrary client policies.
+
+The local [data dictionary](http://127.0.0.1:8000/api/dictionary) lists all nine tables, two views, foreign keys and metrics. From the UI, open **Data dictionary** in Ask Gemini. For the API, see the [interactive documentation](http://127.0.0.1:8000/docs). Use `GET /api/gemini/status` for local usage and `GET /api/requests/case_37/options` for filter values.
+
+Example bodies for the endpoints below follow the same request ID.
+
+```text
+POST /api/requests/case_37/ask
+{"question":"Spend $90 in Texas only"}
+
+POST /api/requests/case_37/local
+{"action":"plan_budget","budget_usd":90,"filters":{"region":"Texas"}}
+```
 
 ## Try the FastAPI backend
 
@@ -190,7 +224,7 @@ In a terminal in **MarketMind-AI**, run the first command for a quick example. T
 
 Samsung has USD 160 available and a maximum return rate of 10%. The question adds a minimum of nine confirmed outcomes **before funding an unproven option**. The agent preserves that condition so the decision step can check whether it applies. It makes no booking.
 
-### Use local Qwen3
+### Optional legacy Qwen3 check in the CLI
 
 With Ollama running locally and `qwen3:latest` installed, add `--qwen`. If Ollama is stopped, start it with `ollama serve` in a separate terminal. A local response may take several minutes on CPU.
 

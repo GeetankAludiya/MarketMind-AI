@@ -54,6 +54,7 @@
         <div id="heading"></div>
         <nav id="tabs" aria-label="Request views" hidden>
           <button data-page="plan"><span data-icon="pie"></span>Plan</button>
+          <button data-page="ask"><span data-icon="spark"></span>Ask Gemini</button>
           <button data-page="request"><span data-icon="file"></span>Client request</button>
           <button data-page="evidence"><span data-icon="database"></span>Evidence</button>
           <button data-page="activity"><span data-icon="activity"></span>Agent activity</button>
@@ -70,12 +71,13 @@
     </div>
     <p>Choose a client request to see a draft at the original budget. To try a smaller amount, change the budget and run the plan again. No money is spent and the saved request stays the same.</p>
     <ol>
-      <li><strong>Requirement Agent</strong> reads the question and identifies the client's rules. Optional local Qwen3 can double-check the wording.</li>
+      <li><strong>Requirement Agent</strong> reads the question and identifies the client's rules. Ask Gemini can interpret a new question about the selected request and choose a read-only tool. Ordinary plans run locally.</li>
       <li><strong>Decision Agent</strong> compares eligible ads using results reported by the request date and applies spending limits.</li>
       <li><strong>Evaluator Agent</strong> checks the amounts and evidence. It can request one correction. Unresolved issues block the draft.</li>
     </ol>
     <p>Open <strong>Evidence</strong> to see why each ad was selected or skipped. Estimated results assume past performance continues. They are not guaranteed.</p>
     <a href="/docs" target="_blank" rel="noopener">Open API documentation ↗</a>
   </dialog>
+  <dialog id="reference" aria-label="Data dictionary"></dialog>
 </body>
 </html>

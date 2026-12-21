@@ -9,7 +9,7 @@ from pathlib import Path
 import re
 import sqlite3
 
-from .. import market_tools as tools
+from .. import catalog, market_tools as tools
 
 
 BALANCE_ERROR = "Allocations and unspent money must reconcile to the budget in cents."
@@ -212,7 +212,7 @@ def _check_metrics(row, saved, errors):
             errors.append(f"{row['delivery_id']}: incorrect {field}.")
 
 
-def _audit(plan, case_id, expected_budget, errors, review):
+def _audit(plan, case_id, expected_budget, errors, review, constraints):
     request, rows = _read_source(case_id)
     if plan["case_id"] != case_id or plan["requirements"]["request"] != request:
         errors.append("The case or client requirements differ from SQLite.")
@@ -233,6 +233,14 @@ def _audit(plan, case_id, expected_budget, errors, review):
         errors.append("Budget exceeds the client limit or is zero.")
     if expected_budget is not None and budget != amount_cents(expected_budget):
         errors.append("The draft uses a different budget than the scenario requested.")
+    if plan["requirements"].get("constraints") != constraints:
+        errors.append("The scenario conditions differ from the requested filters.")
+    matching, minimum = set(rows), None
+    if constraints:
+        matching = catalog.matching_ids(case_id, constraints["filters"])
+        minimum = constraints["min_results"]
+        if minimum is not None and (type(minimum) is not int or minimum < 1):
+            raise ValueError("Invalid minimum.")
     items = _index(plan["allocations"])
     evidence = _index(plan["evidence"])
     if set(evidence) != set(rows):
@@ -278,6 +286,10 @@ def _audit(plan, case_id, expected_budget, errors, review):
             errors.append(f"{scope}: shared market limit exceeded.")
         if amount > cap:
             errors.append(f"{key}: ad limit exceeded.")
+        if key not in matching or (minimum and (d["outcomes"] or 0) < minimum):
+            if amount:
+                errors.append(f"{key}: outside the additional client conditions.")
+            continue
         reason = _exclusion(request, d)
         if reason:
             if amount:
@@ -311,7 +323,7 @@ def _audit(plan, case_id, expected_budget, errors, review):
         _check_choices(options, used, budget - total, fixed, errors)
 
 
-def evaluate(plan: dict, *, case_id: str | None = None, budget_usd=None) -> dict:
+def evaluate(plan: dict, *, case_id: str | None = None, budget_usd=None, constraints=None) -> dict:
     """Evaluate a draft without modifying it. Pin case_id and budget_usd for external drafts."""
     errors, review = [], []
     try:
@@ -319,7 +331,7 @@ def evaluate(plan: dict, *, case_id: str | None = None, budget_usd=None) -> dict
             raise ValueError("A draft needs a case ID.")
         if case_id is None:
             case_id = plan["case_id"]
-        _audit(plan, case_id, budget_usd, errors, review)
+        _audit(plan, case_id, budget_usd, errors, review, constraints)
     except (KeyError, ValueError, TypeError, AttributeError, ArithmeticError) as exc:
         errors.append(f"Cannot verify the draft: {exc}")
     verdict = "FAIL" if errors else "REVIEW" if review else "PASS"

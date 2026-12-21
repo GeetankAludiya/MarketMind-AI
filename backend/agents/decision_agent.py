@@ -197,6 +197,18 @@ def build_plan(requirements: dict, *, budget_usd=None) -> dict:
                       if "booking" in rules else "Highest positive net contribution per dollar first.")
     }[objective]
     notes = _context(case_id, rows, rules)
+    scenario = requirements.get("constraints")
+    if scenario:
+        filters, minimum = scenario["filters"], scenario["min_results"]
+        for row in rows:
+            if not all(row[key] == value for key, value in filters.items()):
+                row.update(basic_pass=False, status="Outside the selected filters", available_usd=0)
+            elif minimum and (row["outcomes"] or 0) < minimum:
+                row.update(basic_pass=False, status=f"Fewer than {minimum} confirmed results", available_usd=0)
+        if filters:
+            notes.append("Selected placements only. " + ", ".join(f"{k} = {v}" for k,v in filters.items()))
+        if minimum:
+            notes.append(f"Each placement must have at least {minimum} historical confirmed results.")
     if "minimum_results" in rules:
         minimum = rules["minimum_results"]["minimum"]
         notes.append(f"Unproven options need at least {minimum} confirmed results. Pending counts are excluded.")
@@ -221,7 +233,14 @@ def build_plan(requirements: dict, *, budget_usd=None) -> dict:
         if review:
             notes.append("Hold the unused amount pending review.")
         elif "booking" in rules:
-            notes.append("Only one complete, affordable, positive-net booking is allowed.")
+            costs = [_cents(row["required_booking_usd"]) for row in rows
+                     if row["basic_pass"] and row["required_booking_usd"] is not None]
+            if costs and min(costs) > budget:
+                price = min(costs)
+                notes.append(f"A full booking costs at least ${price / 100:,.2f}. "
+                             f"This budget is ${(price - budget) / 100:,.2f} short. Partial bookings are not allowed.")
+            else:
+                notes.append("Only one complete, affordable, positive-net booking is allowed.")
         elif allocations:
             notes.append("The remaining budget exceeds what the eligible placements can use under the current limits.")
         else:

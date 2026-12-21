@@ -17,6 +17,8 @@ class WorkflowState(TypedDict, total=False):
     case_id: str
     budget_usd: float
     use_qwen: bool
+    constraints: dict
+    model_info: dict
     requirements: dict
     draft: dict
     checks: list[dict]
@@ -25,7 +27,13 @@ class WorkflowState(TypedDict, total=False):
 
 def _requirements(state):
     record = requirement_agent.understand(state["case_id"], use_qwen=state["use_qwen"])
-    return {"requirements": record, "steps": ["Requirements"]}
+    steps = ["Requirements"]
+    if state.get("model_info"):
+        record["model"] = state["model_info"]
+        steps.insert(0, "Manual filters" if record["model"]["mode"] == "manual" else "Gemini selected plan_budget")
+    if state.get("constraints"):
+        record["constraints"] = deepcopy(state["constraints"])
+    return {"requirements": record, "steps": steps}
 
 
 def _decision(state):
@@ -36,7 +44,7 @@ def _decision(state):
 
 def _evaluate(state):
     check = evaluator_agent.evaluate(state["draft"], case_id=state["case_id"],
-                                    budget_usd=state["budget_usd"])
+                                    budget_usd=state["budget_usd"], constraints=state.get("constraints"))
     return {"checks": state["checks"] + [check],
             "steps": state["steps"] + ["Evaluation " + check["verdict"]]}
 
@@ -81,14 +89,16 @@ def _build_graph():
 _GRAPH = _build_graph()
 
 
-def run_workflow(case_id: str, *, budget_usd=None, use_qwen: bool = False) -> dict:
+def run_workflow(case_id: str, *, budget_usd=None, use_qwen: bool = False,
+                 constraints=None, model_info=None) -> dict:
     """Return the checked plan, or a review/failure record with no proposed spending."""
     request = market_tools.get_request(case_id)
     cents = decision_agent.scenario_budget(request, budget_usd)
     # Keep campaign data local even when a shell has tracing configured.
     with tracing_context(enabled=False):
         state = _GRAPH.invoke({"case_id": case_id, "budget_usd": cents / 100,
-                               "use_qwen": use_qwen, "checks": []})
+                               "use_qwen": use_qwen, "constraints": constraints,
+                               "model_info": model_info, "checks": []})
     check = state["checks"][-1]
     accepted = check["verdict"] == "PASS"
     return {

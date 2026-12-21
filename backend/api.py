@@ -11,7 +11,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field, StrictBool
 
-from . import market_tools, workflow
+from . import assistant, catalog, gemini, market_tools, workflow
 
 
 app = FastAPI(
@@ -103,3 +103,50 @@ def create_plan(case_id: CaseId, scenario: Scenario) -> dict:
     finally:
         if scenario.use_qwen:
             model_lock.release()
+
+class Question(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    question: str = Field(min_length=2, max_length=500)
+    budget_usd: Decimal | None = Field(default=None, gt=0, max_digits=12, decimal_places=2)
+
+
+@app.exception_handler(gemini.Unavailable)
+async def model_unavailable(request, error):
+    return JSONResponse(status_code=503, content={"detail": str(error)})
+
+
+@app.get("/api/dictionary")
+def data_dictionary():
+    """Explore the local schema, relationships and calculated metrics."""
+    return catalog.dictionary()
+
+
+@app.get("/api/gemini/status")
+def usage():
+    """Local counts since midnight UTC. No external request."""
+    return gemini.status()
+
+
+@app.post("/api/requests/{case_id}/ask")
+def ask(case_id: CaseId, body: Question):
+    """Use at most one cloud request to select an allowed local action."""
+    return assistant.ask(case_id, body.question.strip(), body.budget_usd)
+
+
+class LocalAction(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    action: Literal["plan_budget", "compare_ads", "read_reports", "read_terms"]
+    budget_usd: Decimal | None = Field(None, gt=0, max_digits=12, decimal_places=2)
+    min_results: int | None = Field(None, strict=True, gt=0, le=1000000)
+    filters: dict[str, str] = Field(default_factory=dict, max_length=7)
+
+
+@app.get("/api/requests/{case_id}/options")
+def available_values(case_id: CaseId):
+    return catalog.available(market_tools.get_performance(case_id)["deliveries"])
+
+
+@app.post("/api/requests/{case_id}/local")
+def local_action(case_id: CaseId, body: LocalAction):
+    """Use an explicit tool and filters without sending any data to Gemini."""
+    return assistant.ask(case_id, "", body.budget_usd, manual=body)
