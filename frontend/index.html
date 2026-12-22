@@ -5,79 +5,54 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Campaign planner · MarketMind AI</title>
   <link rel="stylesheet" href="/assets/styles.css">
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%23664ae8'/%3E%3Cpath d='M6 22L12 10L16 19L22 8L26 22' stroke='white' fill='none' stroke-width='3'/%3E%3C/svg%3E">
-  <script src="/assets/app.js" defer></script>
+  <script defer src="/assets/app.js"></script>
 </head>
 <body>
-  <header class="topbar">
-    <div class="brand">
-      <button class="icon-button mobile" id="open-list" aria-label="Open requests" aria-controls="sidebar" data-icon="menu"></button>
-      <svg class="logo" viewBox="0 0 36 36" aria-hidden="true">
-        <rect width="36" height="36" rx="10" fill="#6849eb"/>
-        <path d="M7.5 24.5 14 11l4.6 10L25 8.7" stroke="white" stroke-width="3.6" stroke-linejoin="round" stroke-linecap="round" fill="none"/>
-        <path d="m23 19 4.4 6" stroke="#c9bfff" stroke-width="3.6" stroke-linecap="round"/>
-      </svg>
-      <span>MarketMind <b>AI</b></span>
-    </div>
-    <div class="bar-right">
-      <button class="icon-button desktop" id="toggle-list" aria-label="Toggle requests" aria-controls="sidebar" aria-expanded="true" data-icon="panel"></button>
-      <div class="crumb desktop">Workspace <span data-icon="right"></span> <strong>Campaign planner</strong></div>
-      <span id="connection"><i></i>Connecting</span>
-      <button id="help" aria-label="How it works"><span data-icon="help"></span><span class="desktop">How it works</span></button>
-    </div>
-  </header>
-  <div class="workspace">
-    <button id="shade" aria-label="Close requests" tabindex="-1"></button>
-    <aside id="sidebar" aria-label="Client requests">
-      <div class="filters">
-        <div class="line">
-          <h2>Requests <span class="count" id="count"></span></h2>
-          <button id="filter" aria-label="Filter by objective" aria-expanded="false" aria-controls="objectives" class="icon-button" data-icon="filter"></button>
-          <button id="close-list" class="icon-button mobile" aria-label="Close requests" data-icon="close"></button>
-        </div>
-        <label class="search"><span data-icon="search"></span><input id="search" type="search" placeholder="Search requests…" aria-label="Search by client, ID or question"></label>
-        <div id="objectives" hidden>
-          <label>Objective
-            <select id="objective">
-              <option value="">All objectives</option>
-              <option value="cost_per_outcome">Cost per outcome</option>
-              <option value="net_value">Net value</option>
-              <option value="max_confirmed_outcomes">Maximize confirmed outcomes</option>
-            </select>
-          </label>
-        </div>
-      </div>
-      <nav id="requests" aria-label="Choose a request"></nav>
-    </aside>
-    <main id="main" tabindex="-1">
-      <div class="container">
-        <div id="heading"></div>
-        <nav id="tabs" aria-label="Request views" hidden>
-          <button data-page="plan"><span data-icon="pie"></span>Plan</button>
-          <button data-page="ask"><span data-icon="spark"></span>Ask Gemini</button>
-          <button data-page="request"><span data-icon="file"></span>Client request</button>
-          <button data-page="evidence"><span data-icon="database"></span>Evidence</button>
-          <button data-page="activity"><span data-icon="activity"></span>Agent activity</button>
-        </nav>
-        <div id="message" role="status" aria-live="polite"></div>
-        <section id="view" aria-label="Selected view"></section>
-      </div>
-    </main>
+<header>
+  <div class="wrap mast">
+    <div class="brand"><svg viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="11" fill="#6645ed"/><path d="M8 28 15 12 21 24 30 10M24 21 31 29" fill="none" stroke="white" stroke-linecap="round" stroke-linejoin="round" stroke-width="3.8"/></svg>MarketMind<span>AI</span></div>
+    <div class="appname">Campaign planner</div>
   </div>
-  <dialog id="guide" aria-labelledby="guide-title">
+</header>
+<main class="wrap">
+  <section class="card request">
     <div class="line">
-      <h2 id="guide-title">How it works</h2>
-      <button class="icon-button" id="dismiss" aria-label="Close help" data-icon="close"></button>
+      <div class="picker">
+        <label for="client">Client request</label>
+        <div class="input-row">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+          <input id="client" type="text" role="combobox" autocomplete="off" spellcheck="false" placeholder="Loading requests…" aria-expanded="false" aria-controls="choices" aria-autocomplete="list" disabled>
+          <button id="toggle" type="button" aria-label="Show client requests" tabindex="-1" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+        </div>
+        <div id="choices" role="listbox" aria-label="Client requests" hidden></div>
+      </div>
+      <button id="generate" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 3c1 6 2 7 8 8-6 1-7 2-8 9-1-7-2-8-8-9 6-1 7-2 8-8Zm9-1v5m-2.5-2.5h5M19 16v5m-2.5-2.5h5"/></svg><span>Generate recommendation</span></button>
     </div>
-    <p>Choose a client request to see a draft at the original budget. To try a smaller amount, change the budget and run the plan again. No money is spent and the saved request stays the same.</p>
-    <ol>
-      <li><strong>Requirement Agent</strong> reads the question and identifies the client's rules. Ask Gemini can interpret a new question about the selected request and choose a read-only tool. Ordinary plans run locally.</li>
-      <li><strong>Decision Agent</strong> compares eligible ads using results reported by the request date and applies spending limits.</li>
-      <li><strong>Evaluator Agent</strong> checks the amounts and evidence. It can request one correction. Unresolved issues block the draft.</li>
-    </ol>
-    <p>Open <strong>Evidence</strong> to see why each ad was selected or skipped. Estimated results assume past performance continues. They are not guaranteed.</p>
-    <a href="/docs" target="_blank" rel="noopener">Open API documentation ↗</a>
-  </dialog>
-  <dialog id="reference" aria-label="Data dictionary"></dialog>
+    <div id="brief" hidden>
+      <div class="line"><h2>Client question</h2><strong id="budget"></strong></div>
+      <p id="question"></p>
+    </div>
+    <p id="hint">Choose a request to see the client's question and available budget.</p>
+    <p id="notice" role="status" aria-live="polite" hidden></p>
+  </section>
+  <section class="card result" aria-label="Recommendation" id="result" hidden>
+    <div class="line"><h1>Budget allocation</h1><code id="case"></code></div>
+    <table class="allocations">
+      <thead><tr><th>Ad variant</th><th>Market</th><th>Allocation</th></tr></thead>
+      <tbody id="allocations"></tbody>
+    </table>
+    <div class="balance line"><strong>Unallocated budget</strong><strong id="balance"></strong></div>
+    <h2>Rationale</h2>
+    <p id="explanation"></p>
+    <details id="metrics">
+      <summary>Decision metrics <span id="count"></span></summary>
+      <p id="limit"></p>
+      <table class="metric-table">
+        <thead><tr id="columns"></tr></thead>
+        <tbody id="history"></tbody>
+      </table>
+    </details>
+  </section>
+</main>
 </body>
 </html>

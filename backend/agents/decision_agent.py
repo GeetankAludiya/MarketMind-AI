@@ -87,7 +87,7 @@ def _context(case_id, rows, rules):
     return notes
 
 
-def _allocate(rows, budget, objective, rules, hold):
+def _allocate(rows, budget, objective, rules, hold, priority=None):
     """Rank allowed placements and consume shared room only when a placement is funded."""
     options = []
     room = {}
@@ -137,7 +137,18 @@ def _allocate(rows, budget, objective, rules, hold):
 
     remaining = budget
     booked = False
-    for score, cap, row in sorted(options, key=lambda x: (-x[0], x[2]["delivery_id"])):
+    if priority is None:
+        # Deterministic reference run for offline checks.
+        ordered = sorted(options, key=lambda x: (-x[0], x[2]["delivery_id"]))
+    else:
+        by_id = {item[2]["delivery_id"]: item for item in options}
+        if len(set(priority)) != len(priority) or any(key not in by_id for key in priority):
+            raise ValueError("Choose each eligible, affordable delivery at most once.")
+        ordered = [by_id[key] for key in priority]
+        for key, (_, _, candidate) in by_id.items():
+            if key not in priority:
+                candidate["decision_reason"] = "Not proposed"
+    for score, cap, row in ordered:
         scope = row["scope_id"]
         if booked:
             row["decision_reason"] = "Another offer won the single booking"
@@ -171,7 +182,7 @@ def scenario_budget(request: dict, budget_usd=None) -> int:
     return budget
 
 
-def build_plan(requirements: dict, *, budget_usd=None) -> dict:
+def build_plan(requirements: dict, *, budget_usd=None, priority=None) -> dict:
     """Use the requirements already extracted for this run, including review flags."""
     request = requirements["request"]
     case_id = request["case_id"]
@@ -214,7 +225,7 @@ def build_plan(requirements: dict, *, budget_usd=None) -> dict:
         notes.append(f"Unproven options need at least {minimum} confirmed results. Pending counts are excluded.")
     if "market_split" in rules or "capacity" in rules:
         notes.append("Shared limits apply once per scope. Each proposed amount respects local placement caps.")
-    remaining = _allocate(rows, budget, objective, rules, hold=bool(review))
+    remaining = _allocate(rows, budget, objective, rules, hold=bool(review), priority=priority)
     allocations = []
     for row in rows:
         if row["allocation_usd"]:

@@ -5,18 +5,18 @@ import sqlite3
 from threading import Lock
 from typing import Annotated, Literal
 
-from fastapi import FastAPI, HTTPException, Path
+from fastapi import FastAPI, HTTPException, Path, Header
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field, StrictBool
 
-from . import assistant, catalog, gemini, market_tools, workflow
+from . import assistant, catalog, gemini, market_tools, workflow, recommendation
 
 
 app = FastAPI(
     title="MarketMind AI",
-    description="Explore shortlisted requests and test a spending plan. No budget is saved or spent.",
+    description="Choose a request and generate a checked recommendation. No money is spent.",
 )
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost", "testserver"])
 frontend = FilePath(__file__).resolve().parents[1] / "frontend"
@@ -150,3 +150,48 @@ def available_values(case_id: CaseId):
 def local_action(case_id: CaseId, body: LocalAction):
     """Use an explicit tool and filters without sending any data to Gemini."""
     return assistant.ask(case_id, "", body.budget_usd, manual=body)
+
+
+class Allocation(BaseModel):
+    ad_id: str
+    region: str
+    allocation_usd: float
+
+
+class Metric(BaseModel):
+    ad_id: str
+    region: str
+    spend_usd: float
+    qualifying_outcomes: int | None
+    primary_metric: str
+    primary_value: float | None
+    primary_unit: str
+    secondary_metric: str
+    secondary_value: float | None
+    limit: float
+    operator: Literal["<=", ">="]
+    status: str
+
+
+class Recommendation(BaseModel):
+    case_id: str
+    allocations_json: list[Allocation]
+    unallocated_budget_usd: float
+    decision_metrics_json: list[Metric]
+    rationale: str
+
+
+@app.post("/api/requests/{case_id}/recommendation", response_model=Recommendation)
+def recommend(case_id: CaseId, x_marketmind: Annotated[str | None, Header()] = None):
+    """Send X-MarketMind set to generate for a Gemini run or a cached, verified recommendation."""
+    # Browsers cannot trigger a paid run via a foreign form or an embedded image.
+    if x_marketmind != "generate":
+        raise HTTPException(403, "Use Generate recommendation in MarketMind.")
+    try:
+        return recommendation.recommend(case_id)
+    except recommendation.Busy as exc:
+        raise HTTPException(429, str(exc)) from None
+    except recommendation.NeedsReview as exc:
+        raise HTTPException(409, str(exc)) from None
+    except OSError:
+        raise HTTPException(503, "The local campaign database is unavailable.") from None
